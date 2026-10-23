@@ -1,5 +1,7 @@
 package dev.wojtmic.cadmium;
 
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.minimessage.MiniMessage;
 import org.bukkit.Bukkit;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandMap;
@@ -8,6 +10,7 @@ import org.bukkit.command.CommandSender;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.logging.Logger;
@@ -22,6 +25,8 @@ public class CommandManager {
 
     private Set<String> reloadPending = null;
     private boolean structuralChange = false;
+
+    private volatile boolean reloading = false;
 
     public CommandManager(Logger logger) {
         this.logger = logger;
@@ -39,6 +44,7 @@ public class CommandManager {
     public void startReload() {
         reloadPending = new HashSet<>(registered.keySet());
         structuralChange = false;
+        reloading = true;
         for (CadmiumCommand cmd : registered.values()) {
             cmd.executor = null;
             cmd.completer = null;
@@ -51,7 +57,7 @@ public class CommandManager {
             return;
         }
 
-        String key = name.toLowerCase();
+        String key = name.toLowerCase(Locale.ROOT);
         Executor executor = pyExecutor.as(Executor.class);
         Completer completer = (pyCompleter != null && !pyCompleter.isNull())
                 ? pyCompleter.as(Completer.class)
@@ -59,26 +65,28 @@ public class CommandManager {
 
         if (reloadPending != null) {
             reloadPending.remove(key);
-            CadmiumCommand existing = registered.get(key);
-            if (existing != null) {
-                existing.executor = executor;
-                existing.completer = completer;
-                return;
-            }
-            structuralChange = true;
+        }
+
+        CadmiumCommand existing = registered.get(key);
+        if (existing != null) {
+            existing.executor = executor;
+            existing.completer = completer;
+            return;
         }
 
         CadmiumCommand cmd = new CadmiumCommand(name, executor, completer);
         commandMap.register(namespacePrefix, cmd);
         registered.put(key, cmd);
+        structuralChange = true;
     }
 
     public boolean finishReload() {
+        reloading = false;
         if (reloadPending == null) return false;
         for (String name : reloadPending) {
             CadmiumCommand existing = registered.remove(name);
             if (existing != null) {
-                existing.unregister(commandMap);
+                removeFromMap(existing);
                 structuralChange = true;
             }
         }
@@ -89,9 +97,9 @@ public class CommandManager {
     }
 
     public void unregister(String name) {
-        CadmiumCommand existing = registered.remove(name.toLowerCase());
+        CadmiumCommand existing = registered.remove(name.toLowerCase(Locale.ROOT));
         if (existing == null) return;
-        existing.unregister(commandMap);
+        removeFromMap(existing);
     }
 
     public void unregisterAll() {
@@ -100,7 +108,33 @@ public class CommandManager {
         }
     }
 
-    private static class CadmiumCommand extends Command {
+    private void removeFromMap(CadmiumCommand cmd) {
+        cmd.unregister(commandMap);
+
+        if (commandMap == null) return;
+        Map<String, Command> known;
+        try {
+            known = commandMap.getKnownCommands();
+        } catch (Throwable t) {
+            logger.warning("Could not access known commands, '" + cmd.getName()
+                    + "' may linger until restart: " + t);
+            return;
+        }
+        if (known == null) return;
+
+        String prefix = namespacePrefix.toLowerCase(Locale.ROOT) + ":";
+        removeIfSame(known, cmd.getName().toLowerCase(Locale.ROOT), prefix, cmd);
+        for (String alias : cmd.getAliases()) {
+            removeIfSame(known, alias.toLowerCase(Locale.ROOT), prefix, cmd);
+        }
+    }
+
+    private void removeIfSame(Map<String, Command> known, String label, String prefix, CadmiumCommand cmd) {
+        known.remove(label, cmd);
+        known.remove(prefix + label, cmd);
+    }
+
+    private class CadmiumCommand extends Command {
         volatile Executor executor;
         volatile Completer completer;
 
@@ -114,7 +148,13 @@ public class CommandManager {
         public boolean execute(CommandSender sender, String label, String[] args) {
             Executor e = this.executor;
             if (e == null) {
-                sender.sendMessage("This command is currently reloading, please try again.");
+                Component msg = reloading
+                        ? MiniMessage.miniMessage().deserialize(
+                        "[<#FFD93D>Cadmium</#FFD93D>] <gold>This command is currently reloading, please try again.")
+                        : MiniMessage.miniMessage().deserialize(
+                        "[<#FFD93D>Cadmium</#FFD93D>] <red>This command failed to load. "
+                                + "Check the console and run <white>/cad reload</white>.");
+                sender.sendMessage(msg);
                 return true;
             }
             e.execute(sender, label, args);

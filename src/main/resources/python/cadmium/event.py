@@ -1,6 +1,6 @@
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Union
-from cadmium.player import Player, GameMode
+from cadmium.player import Player
 from cadmium.entity import Entity, entity_from_raw
 from cadmium.inventory import itemstack_from, Inventory, ItemStack
 from cadmium.vector import Vector, vector_from
@@ -13,9 +13,13 @@ FishState = java.type("org.bukkit.event.player.PlayerFishEvent$State")
 if TYPE_CHECKING:
     from cadmium.living_entity import LivingEntity
     from java_types import (
+        JEvent,
+        JGameMode,
+        JPlayerFishEvent_State,
         JEntityKnockbackEvent,
         JEntityPushedByEntityAttackEvent,
         JEntityDeathEvent,
+        JEntityDamageItemEvent,
         JPlayerDeathEvent,
         JPlayerJoinEvent,
         JPlayerQuitEvent,
@@ -25,8 +29,10 @@ if TYPE_CHECKING:
         JEntitySpawnEvent,
         JPlayerFishEvent,
         JPlayerGameModeChangeEvent,
+        JFoodLevelChangeEvent,
         JEntityDamageEvent,
         JPlayerInteractEntityEvent,
+        JPlayerInteractEvent,
         JAsyncChatEvent,
         JPlayerMoveEvent,
         JInventoryClickEvent,
@@ -62,7 +68,7 @@ class _CancellableMixin:
 
 @dataclass
 class Event(_CancellableMixin):
-    raw: object
+    raw: "JEvent"
     player: Player = field(default=None, init=False)
 
     def __post_init__(self):
@@ -259,7 +265,7 @@ class PlayerFishEvent(_CancellableMixin):
         return self.raw.getHand()
 
     @property
-    def state(self) -> "FishState":
+    def state(self) -> "JPlayerFishEvent_State":
         return self.raw.getState()
 
     @property
@@ -286,11 +292,11 @@ class PlayerGameModeChangeEvent(_CancellableMixin):
         return Player(raw=self.raw.getPlayer())
 
     @property
-    def new_gamemode(self) -> GameMode:
+    def new_gamemode(self) -> "JGameMode":
         return self.raw.getNewGameMode()
 
     @new_gamemode.setter
-    def new_gamemode(self, value: GameMode):
+    def new_gamemode(self, value: "JGameMode"):
         self.raw.setNewGameMode(value)
 
     def cancel(self):
@@ -298,6 +304,29 @@ class PlayerGameModeChangeEvent(_CancellableMixin):
 
     def __repr__(self):
         return f"PlayerGameModeChangeEvent({self.player}, {self.new_gamemode})"
+
+@dataclass
+class FoodLevelChangeEvent(_CancellableMixin):
+    raw: "JFoodLevelChangeEvent"
+    _cancel_window_closed: bool = field(default=False, init=False, repr=False)
+
+    @property
+    def player(self) -> Player:
+        return Player(raw=self.raw.getEntity())
+
+    @property
+    def food_level(self) -> int:
+        return self.raw.getFoodLevel()
+
+    @food_level.setter
+    def food_level(self, value: int):
+        self.raw.setFoodLevel(value)
+
+    def cancel(self):
+        self._guarded_cancel()
+
+    def __repr__(self):
+        return f"FoodLevelChangeEvent({self.player}, {self.food_level})"
 
 @dataclass
 class EntityKnockbackEvent(_CancellableMixin):

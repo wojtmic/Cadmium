@@ -31,6 +31,8 @@ public final class Cadmium extends JavaPlugin {
     private CommandManager commandManager;
     private CoroutineScheduler coroutineScheduler;
 
+    private PipManager pip;
+
     public static File dataFolder;
     public static File pluginFile;
     public static String namespacePrefix = "cadmium";
@@ -43,6 +45,10 @@ public final class Cadmium extends JavaPlugin {
     }
 
     public void reload(boolean failFast, String entrypoint) {
+        if (pip == null) {
+            throw new RuntimeException("Python environment was never set up, cannot reload. Restart the server.");
+        }
+
         if (bridge != null) {
             HandlerList.unregisterAll(bridge);
             bridge = null;
@@ -55,7 +61,7 @@ public final class Cadmium extends JavaPlugin {
         }
         if (context != null) {
             try {
-                context.eval("python", "import cadmium.schedule as _every_mod; print('cancelling', len(_every_mod._scheduled_tasks)); _every_mod.cancel_all_tasks()");
+                context.eval("python", "import cadmium.schedule as _every_mod; _every_mod.cancel_all_tasks()");
             } catch (Exception e) {
                 getLogger().warning("Failed to cancel scheduled tasks: " + e);
             }
@@ -65,14 +71,6 @@ public final class Cadmium extends JavaPlugin {
             }
             context.close();
             context = null;
-        }
-        PipManager pip = new PipManager(getLogger());
-        try {
-            pip.setup();
-        } catch (IOException | InterruptedException e) {
-            getComponentLogger().error("An exception occurred while setting up pip:");
-            getComponentLogger().error(e.toString());
-            return;
         }
 
         ClassLoader combinedLoader = new ClassLoader(getClassLoader()) {
@@ -187,7 +185,8 @@ public final class Cadmium extends JavaPlugin {
                         # controls which .py file to load as main
                         # default: main.py
                         main-code = "main.py"
-                        # if disabled will not sync (manage dependencies) automatically
+                        # if disabled dependencies will not be installed automatically on startup
+                        # dependencies are NEVER synced on /cad reload, use /cad sync for that
                         # default: true
                         auto-sync = true
                         # namespace used for script-registered commands, attributes, etc.
@@ -250,6 +249,19 @@ public final class Cadmium extends JavaPlugin {
             }
         }
 
+        pip = new PipManager(getLogger());
+        try {
+            pip.setup();
+        } catch (IOException | InterruptedException e) {
+            getComponentLogger().error("An exception occurred while setting up the Python environment:");
+            getComponentLogger().error(e.toString());
+            pip = null;
+            if (failFast) {
+                getServer().shutdown();
+            }
+            return;
+        }
+
         try {
             reload(failFast, entrypoint);
         } catch (RuntimeException e) {
@@ -305,6 +317,50 @@ public final class Cadmium extends JavaPlugin {
                             ctx.getSource().getSender().sendMessage(msg2);
                             return 1;
                         });
+                var syncNode = Commands.literal("sync")
+                        .executes(ctx -> {
+                            if (pip == null) {
+                                Component msg = MiniMessage.miniMessage().deserialize(
+                                        "[<#FFD93D>Cadmium</#FFD93D>] <red>Python environment is not set up, cannot sync.");
+                                ctx.getSource().getSender().sendMessage(msg);
+                                return 0;
+                            }
+
+                            Player triggeringPlayer = (ctx.getSource().getSender() instanceof Player p) ? p : null;
+
+                            Component msg1 = MiniMessage.miniMessage().deserialize(
+                                    "[<#FFD93D>Cadmium</#FFD93D>] <gold>Syncing dependencies...</gold>");
+                            ctx.getSource().getSender().sendMessage(msg1);
+
+                            String senderName = ctx.getSource().getSender().getName();
+                            Component msg11 = MiniMessage.miniMessage().deserialize(
+                                    "[<#FFD93D>Cadmium</#FFD93D>] <aqua>" + senderName + "</aqua> is syncing dependencies"
+                            );
+                            for (Audience a : getReloadRecipients("cadmium.admin", triggeringPlayer)) {
+                                a.sendMessage(msg11);
+                            }
+
+                            long start = System.nanoTime();
+
+                            try {
+                                pip.sync();
+                            } catch (IOException | InterruptedException e) {
+                                if (e instanceof InterruptedException) Thread.currentThread().interrupt();
+                                getComponentLogger().error("Dependency sync failed: " + e.getMessage());
+                                Component msg = MiniMessage.miniMessage().deserialize(
+                                        "[<#FFD93D>Cadmium</#FFD93D>] <red>Sync failed!\n<traceback>",
+                                        Placeholder.unparsed("traceback", String.valueOf(e.getMessage())));
+                                ctx.getSource().getSender().sendMessage(msg);
+                                return 0;
+                            }
+
+                            long elapsed = (System.nanoTime() - start) / 1_000_000;
+                            Component msg2 = MiniMessage.miniMessage().deserialize(
+                                    "[<#FFD93D>Cadmium</#FFD93D>] <green>Synced in <gold>" + elapsed + "ms</gold>! "
+                                            + "<gray>Run <white>/cad reload</white> to pick up new packages.");
+                            ctx.getSource().getSender().sendMessage(msg2);
+                            return 1;
+                        });
                 var dumpstubsNode = Commands.literal("dumpstubs")
                         .executes(ctx -> {
                             String outPath = getDataFolder().toPath().resolve("stub-dump.json").toString();
@@ -322,8 +378,19 @@ public final class Cadmium extends JavaPlugin {
                         });
                 var pullNode = Commands.literal("pull")
                         .executes(ctx -> {
+                            Player triggeringPlayer = (ctx.getSource().getSender() instanceof Player p) ? p : null;
+
                             Component msg1 = MiniMessage.miniMessage().deserialize("[<#FFD93D>Cadmium</#FFD93D>] <gold>Pulling...</gold>");
                             ctx.getSource().getSender().sendMessage(msg1);
+
+                            String senderName = ctx.getSource().getSender().getName();
+                            Component msg11 = MiniMessage.miniMessage().deserialize(
+                                    "[<#FFD93D>Cadmium</#FFD93D>] <aqua>" + senderName + "</aqua> is pulling"
+                            );
+
+                            for (Audience a : getReloadRecipients("cadmium.admin", triggeringPlayer)) {
+                                a.sendMessage(msg11);
+                            }
 
                             long start = System.nanoTime();
 
@@ -367,6 +434,7 @@ public final class Cadmium extends JavaPlugin {
                         Commands.literal("cadmium")
                                 .requires(hasPerm)
                                 .then(reloadNode)
+                                .then(syncNode)
                                 .then(dumpstubsNode)
                                 .then(pullNode)
                                 .build()
@@ -376,6 +444,7 @@ public final class Cadmium extends JavaPlugin {
                         Commands.literal("cad")
                                 .requires(hasPerm)
                                 .then(reloadNode)
+                                .then(syncNode)
                                 .then(dumpstubsNode)
                                 .then(pullNode)
                                 .build()

@@ -216,4 +216,8 @@ public class PipManager {
                 PosixFilePermission.OTHERS_EXECUTE
         ));
     }
+
+    public void sync() throws IOException, InterruptedException {
+        syncDependencies();
+    }
 }

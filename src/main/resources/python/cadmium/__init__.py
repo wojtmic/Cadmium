@@ -17,6 +17,7 @@ from cadmium.vector import *
 from cadmium.server import *
 from cadmium.world import *
 from cadmium.team import *
+from cadmium.bossbar import *
 import builtins
 
 class EVENTS(Enum):
@@ -41,6 +42,7 @@ class EVENTS(Enum):
     entity_spawn = "entity_spawn"
     player_fish = "player_fish"
     player_gamemode_change = "player_gamemode_change"
+    food_level_change = "food_level_change"
     projectile_hit = "projectile_hit"
     block_physics = "block_physics"
     advancement_done = "advancement_done"
@@ -64,6 +66,7 @@ _event_classes = {
     EVENTS.entity_spawn: EntitySpawnEvent,
     EVENTS.player_fish: PlayerFishEvent,
     EVENTS.player_gamemode_change: PlayerGameModeChangeEvent,
+    EVENTS.food_level_change: FoodLevelChangeEvent,
     EVENTS.entity_death: EntityDeathEvent,
     EVENTS.player_death: PlayerDeathEvent,
     EVENTS.entity_damage: EntityDamageEvent,

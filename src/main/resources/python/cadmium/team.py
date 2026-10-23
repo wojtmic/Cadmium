@@ -1,6 +1,10 @@
 import java
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 from cadmium.utils import mm, serialize_mini_message
+
+if TYPE_CHECKING:
+    from java_types import JTeam
 
 _Bukkit = java.type("org.bukkit.Bukkit")
 
@@ -15,7 +19,7 @@ def _scoreboard():
 
 @dataclass
 class Team:
-    raw: object
+    raw: "JTeam"
 
     @property
     def name(self) -> str:

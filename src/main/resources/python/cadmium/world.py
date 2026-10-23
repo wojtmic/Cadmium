@@ -1,6 +1,11 @@
 import java
 from dataclasses import dataclass
 from collections.abc import MutableMapping
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from java_types import JWorld
+    from cadmium.location import Location
 
 _Bukkit = java.type("org.bukkit.Bukkit")
 _GameRule = java.type("org.bukkit.GameRule")
@@ -39,7 +44,7 @@ class GameRules(MutableMapping):
 
 @dataclass
 class World:
-    raw: object
+    raw: "JWorld"
 
     @property
     def name(self) -> str:

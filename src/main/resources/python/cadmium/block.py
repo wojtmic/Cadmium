@@ -1,13 +1,21 @@
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 from cadmium.data import BlockCustomData
 import java
 
-Material = java.type("org.bukkit.Material")
+if TYPE_CHECKING:
+    from java_types import JBlock, JMaterial
+    from cadmium.location import Location
+
+    Material = JMaterial
+else:
+    Material = java.type("org.bukkit.Material")
+
 _Lightable = java.type("org.bukkit.block.data.Lightable")
 
 @dataclass
 class Block:
-    raw: object
+    raw: "JBlock"
 
     @property
     def location(self) -> "Location":

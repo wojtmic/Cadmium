@@ -1,9 +1,11 @@
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Optional
 import java
 
 if TYPE_CHECKING:
     from cadmium.world import World
+    from cadmium.block import Block
+    from cadmium.vector import Vector
 
 _JLocation = java.type("org.bukkit.Location")
 
@@ -14,7 +16,7 @@ class Location:
     z: float
     yaw: float = 0.0
     pitch: float = 0.0
-    world: "World" = None
+    world: Optional["World"] = None
 
     @property
     def raw(self):

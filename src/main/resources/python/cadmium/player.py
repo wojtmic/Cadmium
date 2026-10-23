@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 from cadmium.utils import mm, to_java_date
 from cadmium.location import Location, location_from
 from cadmium.inventory import Inventory, ItemStack, itemstack_from
@@ -7,13 +8,20 @@ from datetime import datetime
 import java
 from enum import Enum
 
+if TYPE_CHECKING:
+    from java_types import JPlayer, JGameMode, JMaterial
+
+    Material = JMaterial
+else:
+    Material = java.type('org.bukkit.Material')
+
 _Bukkit = java.type("org.bukkit.Bukkit")
 
 GameMode = java.type("org.bukkit.GameMode")
 
 @dataclass
 class Player(LivingEntity):
-    raw: object
+    raw: "JPlayer"
 
     @property
     def name(self) -> str:
@@ -127,11 +135,11 @@ class Player(LivingEntity):
         self.raw.setSaturation(float(val))
 
     @property
-    def gamemode(self) -> GameMode:
+    def gamemode(self) -> "JGameMode":
         return self.raw.getGameMode()
 
     @gamemode.setter
-    def gamemode(self, val: GameMode):
+    def gamemode(self, val: "JGameMode"):
         self.raw.setGameMode(val)
 
     @property
@@ -314,7 +322,7 @@ def find_player(name: str):
 
     return Player(raw=raw)
 
-def get_all_players() -> list:
+def get_all_players() -> list[Player]:
     return [Player(raw=p) for p in _Bukkit.getOnlinePlayers()]
 
 def play_sound_at_location(loc: Location, sound: str, volume: float = 1, pitch: float = 1):
@@ -335,10 +343,9 @@ def dust_options(color: tuple[int, int, int], size: float = 1.0):
     r, g, b = color
     return DustOptions(Color.fromRGB(r, g, b), size)
 
-Material = java.type('org.bukkit.Material')
-def item_particle(mat: Material):
+def item_particle(mat: "JMaterial"):
     ItemStack = java.type("org.bukkit.inventory.ItemStack")
     return ItemStack(mat)
 
-def block_particle(mat: Material):
+def block_particle(mat: "JMaterial"):
     return mat.createBlockData()

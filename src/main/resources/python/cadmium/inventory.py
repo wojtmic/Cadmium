@@ -1,11 +1,18 @@
 from dataclasses import dataclass, field
+from typing import TYPE_CHECKING, Optional
 import java
 from collections.abc import MutableSequence
 from cadmium.utils import mm, serialize_mini_message
 from cadmium.data import ItemCustomData
 from cadmium.attributes import ItemAttributeModifiers
 
-Material = java.type("org.bukkit.Material")
+if TYPE_CHECKING:
+    from java_types import JMaterial, JItemStack, JInventory
+
+    Material = JMaterial
+else:
+    Material = java.type("org.bukkit.Material")
+
 _ItemStack = java.type("org.bukkit.inventory.ItemStack")
 _Bukkit = java.type("org.bukkit.Bukkit")
 _Enchantment = java.type("org.bukkit.enchantments.Enchantment")
@@ -96,12 +103,12 @@ def _resolve_enchantment(key):
 
 @dataclass
 class ItemStack:
-    material: object
+    material: "JMaterial"
     amount: int = 1
-    _raw: object = field(default=None, repr=False, compare=False)
+    _raw: Optional["JItemStack"] = field(default=None, repr=False, compare=False)
 
     def __init__(self, material=None, amount: int = 1, display_name: str = None,
-                 lore: list = None, _raw: object = None):
+                 lore: list = None, _raw: Optional["JItemStack"] = None):
         if _raw is not None:
             self._raw = _raw
             self.amount = amount
@@ -268,7 +275,7 @@ def itemstack_from(raw) -> ItemStack:
 
 @dataclass
 class Inventory:
-    raw: object
+    raw: "JInventory"
 
     @property
     def size(self) -> int:

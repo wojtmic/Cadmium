@@ -1,5 +1,9 @@
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 import java
+
+if TYPE_CHECKING:
+    from java_types import JAttribute, JEquipmentSlotGroup, JAttributeModifier_Operation
 
 _JAttributeModifier = java.type("org.bukkit.attribute.AttributeModifier")
 _AttributeModifierOperation = java.type("org.bukkit.attribute.AttributeModifier$Operation")
@@ -20,9 +24,9 @@ class AttributeOperations:
 
 @dataclass
 class AttributeModifier:
-    attribute: object
-    slot: object = _EquipmentSlotGroup.ANY
-    operation: object = AttributeOperations.ADD
+    attribute: "JAttribute"
+    slot: "JEquipmentSlotGroup" = _EquipmentSlotGroup.ANY
+    operation: "JAttributeModifier_Operation" = AttributeOperations.ADD
     value: float = 0.0
 
     def _to_raw(self, name: str):

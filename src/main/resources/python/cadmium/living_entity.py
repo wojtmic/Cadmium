@@ -1,7 +1,11 @@
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 import java
 from cadmium.entity import Entity, entity_from_raw
 from cadmium.block import block_from
+
+if TYPE_CHECKING:
+    from java_types import JLivingEntity
 
 _Attribute = java.type("org.bukkit.attribute.Attribute")
 Attributes = _Attribute
@@ -9,6 +13,7 @@ Attributes = _Attribute
 
 @dataclass
 class LivingEntity(Entity):
+    raw: "JLivingEntity"
 
     @property
     def health(self) -> float:

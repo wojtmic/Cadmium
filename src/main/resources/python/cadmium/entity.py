@@ -8,6 +8,7 @@ from cadmium.vector import Vector, vector_from
 if TYPE_CHECKING:
     from cadmium.player import Player
     from cadmium.living_entity import LivingEntity
+    from java_types import JEntity
 
 _Bukkit = java.type("org.bukkit.Bukkit")
 _UUID = java.type("java.util.UUID")
@@ -19,7 +20,7 @@ EntityType = _EntityType
 
 @dataclass
 class Entity:
-    raw: object
+    raw: "JEntity"
 
     @property
     def uuid(self):

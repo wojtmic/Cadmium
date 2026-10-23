@@ -1,10 +1,11 @@
 from dataclasses import dataclass, field
+from typing import Optional
 from cadmium.player import Player
 from cadmium._async import is_async_callable
 
 @dataclass
 class CommandContext:
-    sender: object
+    sender: Player
     label: str
     argv: list = field(default_factory=list)
 
