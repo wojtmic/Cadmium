@@ -18,6 +18,7 @@ from cadmium.server import *
 from cadmium.world import *
 from cadmium.team import *
 from cadmium.bossbar import *
+from cadmium._lifecycle import LifecycleEvent, lifecycle
 import builtins
 
 class EVENTS(Enum):

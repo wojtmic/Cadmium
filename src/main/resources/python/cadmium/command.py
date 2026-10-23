@@ -1,3 +1,4 @@
+import inspect
 from dataclasses import dataclass, field
 from typing import Optional
 from cadmium.player import Player
@@ -18,9 +19,24 @@ def _wrap_sender(raw_sender):
     return Player(raw=raw_sender)
 
 
+def _accepts_sender(completer) -> bool:
+    try:
+        params = inspect.signature(completer).parameters.values()
+    except (TypeError, ValueError):
+        return False
+    positional = 0
+    for p in params:
+        if p.kind is inspect.Parameter.VAR_POSITIONAL:
+            return True
+        if p.kind in (inspect.Parameter.POSITIONAL_ONLY, inspect.Parameter.POSITIONAL_OR_KEYWORD):
+            positional += 1
+    return positional >= 3
+
+
 def command(name: str, permission: str = None, completer=None):
     def decorator(func):
         func_is_async = is_async_callable(func)
+        completer_wants_sender = completer is not None and _accepts_sender(completer)
 
         def executor(sender, label, args):
             py_sender = _wrap_sender(sender)
@@ -37,8 +53,12 @@ def command(name: str, permission: str = None, completer=None):
         def java_completer(sender, label, args):
             if completer is None:
                 return []
+            if permission and not sender.hasPermission(permission):
+                return []
             arg_id = len(args) - 1
             full_args = list(args)
+            if completer_wants_sender:
+                return completer(arg_id, full_args, _wrap_sender(sender)) or []
             return completer(arg_id, full_args) or []
 
         _command_manager.register(name, executor, java_completer)

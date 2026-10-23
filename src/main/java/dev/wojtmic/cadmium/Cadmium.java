@@ -61,6 +61,11 @@ public final class Cadmium extends JavaPlugin {
         }
         if (context != null) {
             try {
+                context.eval("python", "import cadmium._lifecycle as _lc_mod; _lc_mod._fire_lifecycle(_lc_mod.LifecycleEvent.RELOAD)");
+            } catch (Exception e) {
+                getLogger().warning("Failed to fire reload lifecycle handlers: " + e);
+            }
+            try {
                 context.eval("python", "import cadmium.schedule as _every_mod; _every_mod.cancel_all_tasks()");
             } catch (Exception e) {
                 getLogger().warning("Failed to cancel scheduled tasks: " + e);
