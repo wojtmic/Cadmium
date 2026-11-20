@@ -117,3 +117,13 @@ def _async_step(token: int, send_value=None, error=None, error_type="RuntimeErro
         _close_cancel_windows(_first_step_args.pop(token, ()))
 
     return yielded._to_resume(token)
+
+def _cancel_all():
+    for coro in list(_coroutines.values()):
+        try:
+            coro.close()
+        except BaseException:
+            pass
+    _coroutines.clear()
+    _not_yet_started.clear()
+    _first_step_args.clear()

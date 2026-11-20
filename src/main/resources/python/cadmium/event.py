@@ -5,10 +5,12 @@ from cadmium.entity import Entity, entity_from_raw
 from cadmium.inventory import itemstack_from, Inventory, ItemStack
 from cadmium.vector import Vector, vector_from
 from cadmium.location import Location, location_from
-from cadmium.block import block_from
+from cadmium.block import Block, Material, block_from
+from cadmium.world import World, world_from
 import java
 
 FishState = java.type("org.bukkit.event.player.PlayerFishEvent$State")
+RegainReason = java.type("org.bukkit.event.entity.EntityRegainHealthEvent$RegainReason")
 
 if TYPE_CHECKING:
     from cadmium.living_entity import LivingEntity
@@ -40,7 +42,15 @@ if TYPE_CHECKING:
         JPlayerSwapHandItemsEvent,
         JProjectileHitEvent,
         JBlockPhysicsEvent,
+        JBlockFadeEvent,
+        JBlockState,
+        JEntityRegainHealthEvent,
+        JEntityInteractEvent,
+        JEntityRegainHealthEvent_RegainReason,
+        JAsyncPlayerSpawnLocationEvent,
+        JUUID,
         JPlayerAdvancementDoneEvent,
+        JPlayerChangedWorldEvent,
     )
 
 def _wrap_player(raw):
@@ -880,6 +890,114 @@ class BlockPhysicsEvent(_CancellableMixin):
         return f"BlockPhysicsEvent({self.block})"
 
 @dataclass
+class BlockFadeEvent(_CancellableMixin):
+    raw: "JBlockFadeEvent"
+    _cancel_window_closed: bool = field(default=False, init=False, repr=False)
+
+    @property
+    def block(self) -> Block:
+        return block_from(self.raw.getBlock())
+
+    @property
+    def new_type(self) -> Material:
+        return self.raw.getNewState().getType()
+
+    @property
+    def new_state(self) -> "JBlockState":
+        return self.raw.getNewState()
+
+    def cancel(self) -> None:
+        self._guarded_cancel()
+
+    def __repr__(self) -> str:
+        return f"BlockFadeEvent({self.block} -> {self.new_type})"
+
+@dataclass
+class EntityRegainHealthEvent(_CancellableMixin):
+    raw: "JEntityRegainHealthEvent"
+    _cancel_window_closed: bool = field(default=False, init=False, repr=False)
+
+    @property
+    def entity(self) -> Union[Player, "LivingEntity", Entity, None]:
+        return entity_from_raw(self.raw.getEntity())
+
+    @property
+    def amount(self) -> float:
+        return self.raw.getAmount()
+
+    @amount.setter
+    def amount(self, value: float) -> None:
+        self.raw.setAmount(value)
+
+    @property
+    def reason(self) -> "JEntityRegainHealthEvent_RegainReason":
+        return self.raw.getRegainReason()
+
+    @property
+    def is_fast_regen(self) -> bool:
+        return self.raw.isFastRegen()
+
+    def cancel(self) -> None:
+        self._guarded_cancel()
+
+    def __repr__(self) -> str:
+        return f"EntityRegainHealthEvent({self.entity}, {self.amount}, {self.reason})"
+
+@dataclass
+class EntityInteractEvent(_CancellableMixin):
+    """Fired when a non-player entity physically interacts with a block,
+    e.g. a mob stepping on a pressure plate or trampling farmland."""
+    raw: "JEntityInteractEvent"
+    _cancel_window_closed: bool = field(default=False, init=False, repr=False)
+
+    @property
+    def entity(self) -> Union[Player, "LivingEntity", Entity, None]:
+        return entity_from_raw(self.raw.getEntity())
+
+    @property
+    def block(self) -> Block:
+        return block_from(self.raw.getBlock())
+
+    def cancel(self) -> None:
+        self._guarded_cancel()
+
+    def __repr__(self) -> str:
+        return f"EntityInteractEvent({self.entity}, {self.block})"
+
+@dataclass
+class PlayerSpawnLocationEvent:
+    """Fired asynchronously while a player is still in the configuration phase,
+    before the Player entity exists - so there is no `player`, only the profile
+    name/uuid. Assign `spawn_location` to change where they spawn; mutating the
+    returned Location in place has no effect."""
+    raw: "JAsyncPlayerSpawnLocationEvent"
+
+    @property
+    def name(self) -> Union[str, None]:
+        return self.raw.getConnection().getProfile().getName()
+
+    @property
+    def uuid(self) -> Union["JUUID", None]:
+        return self.raw.getConnection().getProfile().getId()
+
+    @property
+    def is_new_player(self) -> bool:
+        return self.raw.isNewPlayer()
+
+    @property
+    def spawn_location(self) -> Location:
+        return location_from(self.raw.getSpawnLocation())
+
+    @spawn_location.setter
+    def spawn_location(self, value: Location) -> None:
+        if value.world is None:
+            raise ValueError("spawn_location must have a world")
+        self.raw.setSpawnLocation(value.raw)
+
+    def __repr__(self) -> str:
+        return f"PlayerSpawnLocationEvent({self.name}, {self.spawn_location})"
+
+@dataclass
 class PlayerAdvancementDoneEvent:
     raw: "JPlayerAdvancementDoneEvent"
 
@@ -904,3 +1022,22 @@ class PlayerAdvancementDoneEvent:
 
     def __repr__(self):
         return f"PlayerAdvancementDoneEvent({self.player}, {self.key})"
+
+@dataclass
+class PlayerChangedWorldEvent:
+    raw: "JPlayerChangedWorldEvent"
+
+    @property
+    def player(self) -> Player:
+        return Player(raw=self.raw.getPlayer())
+
+    @property
+    def from_world(self) -> World:
+        return world_from(self.raw.getFrom())
+
+    @property
+    def to_world(self) -> World:
+        return world_from(self.raw.getPlayer().getWorld())
+
+    def __repr__(self):
+        return f"PlayerChangedWorldEvent({self.player}, {self.from_world.name} -> {self.to_world.name})"

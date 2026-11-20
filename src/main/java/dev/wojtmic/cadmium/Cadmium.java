@@ -7,7 +7,6 @@ import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.minimessage.MiniMessage;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import org.bukkit.entity.Player;
-import org.bukkit.event.HandlerList;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.plugin.messaging.Messenger;
 import org.graalvm.polyglot.Context;
@@ -44,31 +43,75 @@ public final class Cadmium extends JavaPlugin {
         messenger.unregisterOutgoingPluginChannel(this);
     }
 
-    public void reload(boolean failFast, String entrypoint) {
+    private static String entrypointModule(String entrypoint) {
+        String module = entrypoint.replace('\\', '/');
+        if (module.endsWith(".py")) module = module.substring(0, module.length() - 3);
+        if (module.startsWith("./")) module = module.substring(2);
+        return module.replace('/', '.');
+    }
+
+    private void finishCommandReload() {
+        if (commandManager.finishReload()) {
+            try {
+                getServer().getClass().getMethod("syncCommands").invoke(getServer());
+            } catch (ReflectiveOperationException ex) {
+                getLogger().warning("Could not sync commands: " + ex.getMessage());
+            }
+        }
+    }
+
+    /**
+     * Reloads user scripts inside the existing Python context: clears registrations,
+     * fires the RELOAD lifecycle hook, drops user modules from sys.modules and re-imports
+     * the entrypoint. Falls back to a hard reload if there is no usable context yet.
+     */
+    public void reload(String entrypoint) {
+        if (pip == null) {
+            throw new RuntimeException("Python environment was never set up, cannot reload. Restart the server.");
+        }
+        if (context == null || bridge == null) {
+            hardReload(entrypoint);
+            return;
+        }
+
+        commandManager.startReload();
+        Value tb;
+        try {
+            Value softReload = context.eval("python", "import cadmium._reload as _r; _r._soft_reload");
+            tb = softReload.execute(getDataFolder().toPath().toAbsolutePath().toString(), entrypointModule(entrypoint));
+        } catch (PolyglotException e) {
+            finishCommandReload();
+            throw new RuntimeException("Cadmium internal error during reload: " + e.getMessage(), e);
+        }
+        finishCommandReload();
+
+        if (!tb.isNull()) {
+            throw new RuntimeException(tb.asString());
+        }
+    }
+
+    /**
+     * Tears down the Python context entirely and starts a fresh one.
+     */
+    public void hardReload(String entrypoint) {
         if (pip == null) {
             throw new RuntimeException("Python environment was never set up, cannot reload. Restart the server.");
         }
 
         if (bridge != null) {
-            HandlerList.unregisterAll(bridge);
+            bridge.unregister();
             bridge = null;
         }
         unregisterPluginChannels();
         if (commandManager == null) {
             commandManager = new CommandManager(getLogger());
-        } else {
-            commandManager.startReload();
         }
+        commandManager.startReload();
         if (context != null) {
             try {
-                context.eval("python", "import cadmium._lifecycle as _lc_mod; _lc_mod._fire_lifecycle(_lc_mod.LifecycleEvent.RELOAD)");
+                context.eval("python", "import cadmium._reload as _r; _r._teardown()");
             } catch (Exception e) {
-                getLogger().warning("Failed to fire reload lifecycle handlers: " + e);
-            }
-            try {
-                context.eval("python", "import cadmium.schedule as _every_mod; _every_mod.cancel_all_tasks()");
-            } catch (Exception e) {
-                getLogger().warning("Failed to cancel scheduled tasks: " + e);
+                getLogger().warning("Failed to tear down Python scripts: " + e);
             }
             if (coroutineScheduler != null) {
                 coroutineScheduler.shutdown();
@@ -97,6 +140,7 @@ public final class Cadmium extends JavaPlugin {
                 .allowNativeAccess(true)
                 .build();
 
+        Value tb;
         try {
             Path dataFolder = getDataFolder().toPath().toAbsolutePath();
             context.eval("python", "import sys; sys.path.insert(0, '" + dataFolder + "')");
@@ -111,43 +155,69 @@ public final class Cadmium extends JavaPlugin {
             context.getBindings("python").putMember("_coroutine_manager", coroutineScheduler);
             context.eval("python", "import builtins; builtins._coroutine_manager = _coroutine_manager");
 
-            Path script = getDataFolder().toPath().resolve(entrypoint);
-            context.eval(Source.newBuilder("python", script.toFile()).build());
-
-            bridge = new Bridge(context);
+            // register the bridge before loading user code so a later soft reload
+            // can recover even if this load fails
+            bridge = new Bridge(context, this);
             getServer().getPluginManager().registerEvents(bridge, this);
+            context.getBindings("python").putMember("_bridge", bridge);
+            context.eval("python", "import builtins; builtins._bridge = _bridge");
 
-            boolean needsSync = commandManager.finishReload();
-            if (needsSync) {
-                try {
-                    getServer().getClass().getMethod("syncCommands").invoke(getServer());
-                } catch (ReflectiveOperationException ex) {
-                    getLogger().warning("Could not sync commands: " + ex.getMessage());
-                }
-            }
-
-        } catch (IOException e) {
-            commandManager.finishReload();
-            throw new RuntimeException("Failed to load Python script: " + e.getMessage(), e);
+            Value loadEntrypoint = context.eval("python", "import cadmium._reload as _r; _r._load_entrypoint");
+            tb = loadEntrypoint.execute(entrypointModule(entrypoint));
         } catch (PolyglotException e) {
-            commandManager.finishReload();
-            Path script = getDataFolder().toPath().resolve(entrypoint);
-            context.getBindings("python").putMember("_cadmium_script_path", script.toString());
-
-            Value result = context.eval("python", """
-                import traceback
-                _cadmium_tb = None
-                try:
-                    with open(_cadmium_script_path) as _f:
-                        exec(compile(_f.read(), _cadmium_script_path, 'exec'), {'__name__': '__main__'})
-                except BaseException:
-                    _cadmium_tb = traceback.format_exc()
-                _cadmium_tb
-                """);
-
-            String tb = result.isString() ? result.asString() : null;
-            throw new RuntimeException(tb, e);
+            finishCommandReload();
+            throw new RuntimeException("Cadmium internal error while setting up Python: " + e.getMessage(), e);
         }
+        finishCommandReload();
+
+        if (!tb.isNull()) {
+            throw new RuntimeException(tb.asString());
+        }
+    }
+
+    private int runReloadCommand(org.bukkit.command.CommandSender sender, String entrypoint, boolean failReload, boolean hard) {
+        Player triggeringPlayer = (sender instanceof Player p) ? p : null;
+        String verb = hard ? "hard reloading" : "reloading";
+
+        Component msg1 = MiniMessage.miniMessage().deserialize("[<#FFD93D>Cadmium</#FFD93D>] <gold>"
+                + (hard ? "Hard reloading..." : "Reloading...") + "</gold>");
+        sender.sendMessage(msg1);
+
+        Component msg11 = MiniMessage.miniMessage().deserialize(
+                "[<#FFD93D>Cadmium</#FFD93D>] <aqua>" + sender.getName() + "</aqua> is " + verb
+        );
+        for (Audience a : getReloadRecipients("cadmium.admin", triggeringPlayer)) {
+            a.sendMessage(msg11);
+        }
+
+        long start = System.nanoTime();
+
+        try {
+            if (hard) {
+                hardReload(entrypoint);
+            } else {
+                reload(entrypoint);
+            }
+        } catch (RuntimeException e) {
+            getComponentLogger().error(e.getMessage());
+
+            Component msg3 = MiniMessage.miniMessage().deserialize(
+                    "[<#FFD93D>Cadmium</#FFD93D>] <red>Error while " + verb + "!\n<traceback>",
+                    Placeholder.unparsed("traceback", String.valueOf(e.getMessage()))
+            );
+            sender.sendMessage(msg3);
+
+            if (failReload) {
+                getServer().shutdown();
+            }
+            return 0;
+        }
+
+        long elapsed = (System.nanoTime() - start) / 1_000_000;
+        Component msg2 = MiniMessage.miniMessage().deserialize("[<#FFD93D>Cadmium</#FFD93D>] <green>"
+                + (hard ? "Hard reloaded" : "Reloaded") + " in <gold>" + elapsed + "ms</gold>!");
+        sender.sendMessage(msg2);
+        return 1;
     }
 
     @Override
@@ -268,7 +338,7 @@ public final class Cadmium extends JavaPlugin {
         }
 
         try {
-            reload(failFast, entrypoint);
+            hardReload(entrypoint);
         } catch (RuntimeException e) {
             getComponentLogger().error(e.getMessage());
             if (failFast) {
@@ -280,48 +350,9 @@ public final class Cadmium extends JavaPlugin {
         if (cadCommand) {
             getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event -> {
                 var reloadNode = Commands.literal("reload")
-                        .executes(ctx -> {
-                            Player triggeringPlayer = (ctx.getSource().getSender() instanceof Player p) ? p : null;
-
-                            Component msg1 = MiniMessage.miniMessage().deserialize("[<#FFD93D>Cadmium</#FFD93D>] <gold>Reloading...</gold>");
-                            ctx.getSource().getSender().sendMessage(msg1);
-
-                            String senderName = ctx.getSource().getSender().getName();
-                            Component msg11 = MiniMessage.miniMessage().deserialize(
-                                    "[<#FFD93D>Cadmium</#FFD93D>] <aqua>" + senderName + "</aqua> is reloading"
-                            );
-
-                            for (Audience a : getReloadRecipients("cadmium.admin", triggeringPlayer)) {
-                                a.sendMessage(msg11);
-                            }
-
-                            long start = System.nanoTime();
-
-                            try {
-                                reload(failReload, entrypoint);
-                            } catch (RuntimeException e) {
-                                getComponentLogger().error(e.getMessage());
-
-                                Component msg3 = MiniMessage.miniMessage().deserialize(
-                                        "[<#FFD93D>Cadmium</#FFD93D>] <red>Error while reloading!\n<traceback>",
-                                        Placeholder.unparsed("traceback", e.getMessage())
-                                );
-                                ctx.getSource().getSender().sendMessage(msg3);
-
-                                if (failReload) {
-                                    getServer().shutdown();
-                                }
-
-                                return 0;
-                            }
-
-                            long end = System.nanoTime();
-                            long elapsed = (end - start ) / 1_000_000;
-
-                            Component msg2 = MiniMessage.miniMessage().deserialize("[<#FFD93D>Cadmium</#FFD93D>] <green>Reloaded in <gold>" + elapsed + "ms</gold>!");
-                            ctx.getSource().getSender().sendMessage(msg2);
-                            return 1;
-                        });
+                        .executes(ctx -> runReloadCommand(ctx.getSource().getSender(), entrypoint, failReload, false));
+                var hardReloadNode = Commands.literal("hardreload")
+                        .executes(ctx -> runReloadCommand(ctx.getSource().getSender(), entrypoint, failReload, true));
                 var syncNode = Commands.literal("sync")
                         .executes(ctx -> {
                             if (pip == null) {
@@ -411,7 +442,7 @@ public final class Cadmium extends JavaPlugin {
                             }
 
                             try {
-                                reload(failReload, entrypoint);
+                                reload(entrypoint);
                             } catch (RuntimeException e) {
                                 getComponentLogger().error(e.getMessage());
                                 Component msg = MiniMessage.miniMessage().deserialize(
@@ -439,6 +470,7 @@ public final class Cadmium extends JavaPlugin {
                         Commands.literal("cadmium")
                                 .requires(hasPerm)
                                 .then(reloadNode)
+                                .then(hardReloadNode)
                                 .then(syncNode)
                                 .then(dumpstubsNode)
                                 .then(pullNode)
@@ -449,6 +481,7 @@ public final class Cadmium extends JavaPlugin {
                         Commands.literal("cad")
                                 .requires(hasPerm)
                                 .then(reloadNode)
+                                .then(hardReloadNode)
                                 .then(syncNode)
                                 .then(dumpstubsNode)
                                 .then(pullNode)
@@ -463,7 +496,7 @@ public final class Cadmium extends JavaPlugin {
 
     @Override
     public void onDisable() {
-        if (bridge != null) HandlerList.unregisterAll(bridge);
+        if (bridge != null) bridge.unregister();
         unregisterPluginChannels();
         if (coroutineScheduler != null) coroutineScheduler.shutdown();
         if (context != null) context.close();

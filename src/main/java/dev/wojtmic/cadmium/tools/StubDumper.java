@@ -84,10 +84,17 @@ public class StubDumper {
             "org.bukkit.event.block.BlockBreakEvent",
             "org.bukkit.event.block.BlockPlaceEvent",
             "org.bukkit.event.block.BlockPhysicsEvent",
+            "org.bukkit.event.block.BlockFadeEvent",
+            "org.bukkit.block.BlockState",
+            "org.bukkit.event.entity.EntityRegainHealthEvent",
+            "org.bukkit.event.entity.EntityInteractEvent",
+            "org.bukkit.event.entity.EntityRegainHealthEvent$RegainReason",
+            "io.papermc.paper.event.player.AsyncPlayerSpawnLocationEvent",
             "org.bukkit.event.inventory.InventoryClickEvent",
             "org.bukkit.event.player.PlayerDropItemEvent",
             "org.bukkit.event.player.PlayerSwapHandItemsEvent",
             "org.bukkit.event.player.PlayerAdvancementDoneEvent",
+            "org.bukkit.event.player.PlayerChangedWorldEvent",
 
             // Simple Voice Chat (optional soft-dependency; skipped if not installed)
             "de.maxhenkel.voicechat.api.VoicechatPlugin",

@@ -13,13 +13,16 @@ from typing import Any, Literal, overload
 
 from java_types import (
     JAsyncChatEvent,
+    JAsyncPlayerSpawnLocationEvent,
     JAttribute,
     JAttributeModifier,
     JAttributeModifier_Operation,
     JBlock,
     JBlockBreakEvent,
+    JBlockFadeEvent,
     JBlockPhysicsEvent,
     JBlockPlaceEvent,
+    JBlockState,
     JBossBar,
     JBossBar_Color,
     JBossBar_Flag,
@@ -39,6 +42,8 @@ from java_types import (
     JEntityDeathEvent,
     JEntityKnockbackEvent,
     JEntityPushedByEntityAttackEvent,
+    JEntityRegainHealthEvent,
+    JEntityRegainHealthEvent_RegainReason,
     JEntitySpawnEvent,
     JEntityType,
     JEquipmentSlotGroup,
@@ -66,6 +71,7 @@ from java_types import (
     JPersistentDataType,
     JPlayer,
     JPlayerAdvancementDoneEvent,
+    JPlayerChangedWorldEvent,
     JPlayerCommandPreprocessEvent,
     JPlayerDeathEvent,
     JPlayerDropItemEvent,
@@ -108,6 +114,8 @@ def type(name: Literal["io.papermc.paper.event.entity.EntityKnockbackEvent"]) ->
 def type(name: Literal["io.papermc.paper.event.entity.EntityPushedByEntityAttackEvent"]) -> builtins.type[JEntityPushedByEntityAttackEvent]: ...
 @overload
 def type(name: Literal["io.papermc.paper.event.player.AsyncChatEvent"]) -> builtins.type[JAsyncChatEvent]: ...
+@overload
+def type(name: Literal["io.papermc.paper.event.player.AsyncPlayerSpawnLocationEvent"]) -> builtins.type[JAsyncPlayerSpawnLocationEvent]: ...
 @overload
 def type(name: Literal["java.io.File"]) -> builtins.type[JFile]: ...
 @overload
@@ -171,6 +179,8 @@ def type(name: Literal["org.bukkit.attribute.AttributeModifier$Operation"]) -> b
 @overload
 def type(name: Literal["org.bukkit.block.Block"]) -> builtins.type[JBlock]: ...
 @overload
+def type(name: Literal["org.bukkit.block.BlockState"]) -> builtins.type[JBlockState]: ...
+@overload
 def type(name: Literal["org.bukkit.block.data.Lightable"]) -> builtins.type[JLightable]: ...
 @overload
 def type(name: Literal["org.bukkit.enchantments.Enchantment"]) -> builtins.type[JEnchantment]: ...
@@ -187,6 +197,8 @@ def type(name: Literal["org.bukkit.event.Event"]) -> builtins.type[JEvent]: ...
 @overload
 def type(name: Literal["org.bukkit.event.block.BlockBreakEvent"]) -> builtins.type[JBlockBreakEvent]: ...
 @overload
+def type(name: Literal["org.bukkit.event.block.BlockFadeEvent"]) -> builtins.type[JBlockFadeEvent]: ...
+@overload
 def type(name: Literal["org.bukkit.event.block.BlockPhysicsEvent"]) -> builtins.type[JBlockPhysicsEvent]: ...
 @overload
 def type(name: Literal["org.bukkit.event.block.BlockPlaceEvent"]) -> builtins.type[JBlockPlaceEvent]: ...
@@ -194,6 +206,10 @@ def type(name: Literal["org.bukkit.event.block.BlockPlaceEvent"]) -> builtins.ty
 def type(name: Literal["org.bukkit.event.entity.EntityDamageEvent"]) -> builtins.type[JEntityDamageEvent]: ...
 @overload
 def type(name: Literal["org.bukkit.event.entity.EntityDeathEvent"]) -> builtins.type[JEntityDeathEvent]: ...
+@overload
+def type(name: Literal["org.bukkit.event.entity.EntityRegainHealthEvent"]) -> builtins.type[JEntityRegainHealthEvent]: ...
+@overload
+def type(name: Literal["org.bukkit.event.entity.EntityRegainHealthEvent$RegainReason"]) -> builtins.type[JEntityRegainHealthEvent_RegainReason]: ...
 @overload
 def type(name: Literal["org.bukkit.event.entity.EntitySpawnEvent"]) -> builtins.type[JEntitySpawnEvent]: ...
 @overload
@@ -208,6 +224,8 @@ def type(name: Literal["org.bukkit.event.inventory.InventoryClickEvent"]) -> bui
 def type(name: Literal["org.bukkit.event.inventory.InventoryType"]) -> builtins.type[JInventoryType]: ...
 @overload
 def type(name: Literal["org.bukkit.event.player.PlayerAdvancementDoneEvent"]) -> builtins.type[JPlayerAdvancementDoneEvent]: ...
+@overload
+def type(name: Literal["org.bukkit.event.player.PlayerChangedWorldEvent"]) -> builtins.type[JPlayerChangedWorldEvent]: ...
 @overload
 def type(name: Literal["org.bukkit.event.player.PlayerCommandPreprocessEvent"]) -> builtins.type[JPlayerCommandPreprocessEvent]: ...
 @overload
