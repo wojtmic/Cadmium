@@ -107,6 +107,14 @@ public class StubDumper {
             "de.maxhenkel.voicechat.api.events.JoinGroupEvent",
             "de.maxhenkel.voicechat.api.events.LeaveGroupEvent",
             "de.maxhenkel.voicechat.api.events.MicrophonePacketEvent",
+            "de.maxhenkel.voicechat.api.VoicechatServerApi",
+            "de.maxhenkel.voicechat.api.events.VoicechatServerStartedEvent",
+            "de.maxhenkel.voicechat.api.events.VoicechatServerStoppedEvent",
+            "de.maxhenkel.voicechat.api.events.PlayerStateChangedEvent",
+            "de.maxhenkel.voicechat.api.events.CreateGroupEvent",
+            "de.maxhenkel.voicechat.api.events.RemoveGroupEvent",
+            "de.maxhenkel.voicechat.api.events.VoiceDistanceEvent",
+            "de.maxhenkel.voicechat.api.packets.MicrophonePacket",
 
             // FastBoard / WorldEdit / PlaceholderAPI (optional soft-dependencies)
             "fr.mrmicky.fastboard.adventure.FastBoard",

@@ -52,6 +52,11 @@ public class CommandManager {
     }
 
     public void register(String name, org.graalvm.polyglot.Value pyExecutor, org.graalvm.polyglot.Value pyCompleter) {
+        register(name, pyExecutor, pyCompleter, null);
+    }
+
+    public void register(String name, org.graalvm.polyglot.Value pyExecutor, org.graalvm.polyglot.Value pyCompleter,
+                         String permission) {
         if (commandMap == null) {
             logger.severe("Cannot register command '" + name + "': command map unavailable.");
             return;
@@ -62,6 +67,7 @@ public class CommandManager {
         Completer completer = (pyCompleter != null && !pyCompleter.isNull())
                 ? pyCompleter.as(Completer.class)
                 : null;
+        String perm = (permission == null || permission.isEmpty()) ? null : permission;
 
         if (reloadPending != null) {
             reloadPending.remove(key);
@@ -71,10 +77,18 @@ public class CommandManager {
         if (existing != null) {
             existing.executor = executor;
             existing.completer = completer;
+            if (!java.util.Objects.equals(existing.getPermission(), perm)) {
+                // Clients cache the command tree, so a permission change needs a resync.
+                existing.setPermission(perm);
+                structuralChange = true;
+            }
             return;
         }
 
         CadmiumCommand cmd = new CadmiumCommand(name, executor, completer);
+        // Paper builds the Brigadier node's requirement from testPermissionSilent, so
+        // senders without this permission won't see the command in the tree at all.
+        cmd.setPermission(perm);
         commandMap.register(namespacePrefix, cmd);
         registered.put(key, cmd);
         structuralChange = true;

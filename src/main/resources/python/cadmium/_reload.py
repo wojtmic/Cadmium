@@ -43,7 +43,7 @@ def _clear_registrations():
 
     svc = sys.modules.get("cadmium.ext.svc")
     if svc is not None:
-        svc._vc_registry.clear()
+        svc._clear()
     keybinds = sys.modules.get("cadmium.fluorine.keybinds")
     if keybinds is not None:
         keybinds._handlers.clear()

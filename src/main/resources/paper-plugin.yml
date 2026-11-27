@@ -5,3 +5,11 @@ main: dev.wojtmic.cadmium.Cadmium
 loader: dev.wojtmic.cadmium.CadmiumLoader
 api-version: '26.1.2'
 load: POSTWORLD
+
+dependencies:
+  server:
+    # optional; Cadmium registers its SVC plugin during onEnable, so it must load after
+    voicechat:
+      load: BEFORE
+      required: false
+      join-classpath: true

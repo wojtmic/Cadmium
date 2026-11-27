@@ -32,6 +32,10 @@ public final class Cadmium extends JavaPlugin {
 
     private PipManager pip;
 
+    // dev.wojtmic.cadmium.ext.SvcBridge, kept as Object so this class never
+    // links against Simple Voice Chat when it isn't installed
+    private Object svcBridge;
+
     public static File dataFolder;
     public static File pluginFile;
     public static String namespacePrefix = "cadmium";
@@ -41,6 +45,23 @@ public final class Cadmium extends JavaPlugin {
         Messenger messenger = getServer().getMessenger();
         messenger.unregisterIncomingPluginChannel(this);
         messenger.unregisterOutgoingPluginChannel(this);
+    }
+
+    /** SVC only initializes plugins registered during onEnable, so this must run there. */
+    private void setupSvc() {
+        if (getServer().getPluginManager().getPlugin("voicechat") == null) return;
+        try {
+            svcBridge = dev.wojtmic.cadmium.ext.SvcBridge.register(this);
+            if (svcBridge == null) {
+                getLogger().warning("Simple Voice Chat is installed but its service isn't available; voicechat support disabled.");
+            }
+        } catch (LinkageError e) {
+            getLogger().warning("Failed to hook into Simple Voice Chat (incompatible version?): " + e);
+        }
+    }
+
+    private void detachSvc() {
+        if (svcBridge != null) ((dev.wojtmic.cadmium.ext.SvcBridge) svcBridge).detach();
     }
 
     private static String entrypointModule(String entrypoint) {
@@ -117,6 +138,7 @@ public final class Cadmium extends JavaPlugin {
                 coroutineScheduler.shutdown();
                 coroutineScheduler = null;
             }
+            detachSvc();
             context.close();
             context = null;
         }
@@ -161,6 +183,9 @@ public final class Cadmium extends JavaPlugin {
             getServer().getPluginManager().registerEvents(bridge, this);
             context.getBindings("python").putMember("_bridge", bridge);
             context.eval("python", "import builtins; builtins._bridge = _bridge");
+
+            context.getBindings("python").putMember("_svc_bridge", svcBridge);
+            context.eval("python", "import builtins; builtins._svc_bridge = _svc_bridge");
 
             Value loadEntrypoint = context.eval("python", "import cadmium._reload as _r; _r._load_entrypoint");
             tb = loadEntrypoint.execute(entrypointModule(entrypoint));
@@ -337,6 +362,8 @@ public final class Cadmium extends JavaPlugin {
             return;
         }
 
+        setupSvc();
+
         try {
             hardReload(entrypoint);
         } catch (RuntimeException e) {
@@ -499,6 +526,7 @@ public final class Cadmium extends JavaPlugin {
         if (bridge != null) bridge.unregister();
         unregisterPluginChannels();
         if (coroutineScheduler != null) coroutineScheduler.shutdown();
+        detachSvc();
         if (context != null) context.close();
     }
 }

@@ -82,6 +82,6 @@ def command(name: str, permission: str = None, completer=None):
                 _report_command_error("completer", name, completer, e)
                 return []
 
-        _command_manager.register(name, executor, java_completer)
+        _command_manager.register(name, executor, java_completer, permission)
         return func
     return decorator

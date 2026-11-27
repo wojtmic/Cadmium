@@ -35,7 +35,10 @@ public class CoroutineScheduler {
 
     public void start(Value coroFunc, Object arg, Object near) {
         Value token = asyncStart.execute(coroFunc, arg);
-        runAnchored(near, () -> step(token, null, null));
+        // run up to the first await right now, on the event's thread: the handler
+        // must be able to cancel/modify the event before it returns to the server.
+        // Deferring this made e.g. spawn_location writes race the server.
+        step(token, null, null);
     }
 
     public void start(Value coroFunc, Object arg) {
@@ -142,10 +145,6 @@ public class CoroutineScheduler {
     private Object unwrapAnchor(Value anchorValue) {
         if (anchorValue == null || anchorValue.isNull()) return null;
         return anchorValue.isHostObject() ? anchorValue.asHostObject() : null;
-    }
-
-    private void runAnchored(Object anchor, Runnable task) {
-        scheduleDelayed(anchor, 0, task);
     }
 
     private void scheduleDelayed(Object anchor, long ticks, Runnable task) {

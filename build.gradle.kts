@@ -8,6 +8,7 @@ repositories {
     mavenCentral()
     gradlePluginPortal()
     maven("https://repo.papermc.io/repository/maven-public/")
+    maven("https://maven.maxhenkel.de/repository/public")
 }
 
 dependencies {
@@ -17,6 +18,7 @@ dependencies {
     compileOnly("org.apache.commons:commons-compress:1.27.1")
     compileOnly("com.moandjiezana.toml:toml4j:0.7.2")
     compileOnly("fr.mrmicky:fastboard:2.2.1")
+    compileOnly("de.maxhenkel.voicechat:voicechat-api:2.6.13")
     compileOnly("org.eclipse.jgit:org.eclipse.jgit:7.7.1.202607240634-r")
 }
 
