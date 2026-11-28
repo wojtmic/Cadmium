@@ -6,6 +6,7 @@ if TYPE_CHECKING:
     from cadmium.world import World
     from cadmium.block import Block
     from cadmium.vector import Vector
+    from cadmium.inventory import ItemStack
 
 _JLocation = java.type("org.bukkit.Location")
 
@@ -68,6 +69,15 @@ class Location:
         if effect_only:
             return self.world.raw.strikeLightningEffect(self.raw)
         return self.world.raw.strikeLightning(self.raw)
+
+    def drop_item(self, item: ItemStack, natural: bool = False):
+        if self.world is None:
+            raise ValueError("Location has no world")
+
+        from cadmium.entity import entity_from_raw
+
+        if natural: return entity_from_raw(self.world.raw.dropItemNaturally(self.raw, item.raw))
+        else: entity_from_raw(self.world.raw.dropItem(self.raw, item.raw))
 
     def __repr__(self):
         return f"Location({self.x}, {self.y}, {self.z})"
